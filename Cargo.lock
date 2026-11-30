@@ -3,5 +3,21 @@
 version = 4
 
 [[package]]
-name = "libnoders"
+name = "crypto"
+version = "0.1.0"
+
+[[package]]
+name = "node"
+version = "0.1.0"
+
+[[package]]
+name = "packets"
+version = "0.1.0"
+
+[[package]]
+name = "proc_macros"
+version = "0.1.0"
+
+[[package]]
+name = "protocol"
 version = "0.1.0"
