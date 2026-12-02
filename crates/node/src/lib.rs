@@ -1,16 +1,23 @@
-pub type Id = u32;
+use std::net::IpAddr;
 
-enum EncryptError {}
-enum HandlerError {}
+pub enum EncryptError {}
+pub enum HandlerError {
+    UnknownInternetAddress,
+    DoubleJump,
+}
 
-struct Config<I = (), P = (), E = (), H = ()> {
+pub trait InternetTrait {
+    fn a(&self) -> Result<(IpAddr, u16), HandlerError>;
+}
+
+pub struct Config<I = (), P = (), E = (), H = ()> {
     encrypt: E,
     handler: H,
     _types: std::marker::PhantomData<(I, P)>,
 }
 
 impl Config<(), (), (), ()> {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             encrypt: (),
             handler: (),
@@ -20,7 +27,10 @@ impl Config<(), (), (), ()> {
 }
 
 impl<I, P, E, H> Config<I, P, E, H> {
-    pub fn identity<NewI>(self) -> Config<NewI, P, E, H> {
+    pub fn identity<NewI>(self) -> Config<NewI, P, E, H>
+    where
+        NewI: InternetTrait,
+    {
         Config {
             encrypt: self.encrypt,
             handler: self.handler,
@@ -58,14 +68,14 @@ impl<I, P, E, H> Config<I, P, E, H> {
         }
     }
 
-    pub fn packet(&self, from: I, to: I, payload: P) -> Packet<I, P>
+    pub fn packet(&self, from: &I, to: &I, payload: P) -> Packet<I, P>
     where
-        I: Into<Vec<u8>>,
+        I: Into<Vec<u8>> + Clone,
         P: Into<Vec<u8>>,
     {
         Packet {
-            from,
-            to,
+            from: from.clone(),
+            to: to.clone(),
             payload,
             checksum: [0u8; 32],
         }
@@ -85,10 +95,14 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    use crate::InternetTrait;
+
     use super::*;
 
     #[derive(Debug, PartialEq)]
-    struct Identity(u32);
+    struct Identity(u32, IpAddr, u16);
     impl Into<Vec<u8>> for Identity {
         fn into(self) -> Vec<u8> {
             let v = self.0;
@@ -98,6 +112,16 @@ mod tests {
                 ((v >> 8) & 0xFF) as u8,
                 (v & 0xFF) as u8,
             ]
+        }
+    }
+    impl InternetTrait for Identity {
+        fn a(&self) -> Result<(IpAddr, u16), HandlerError> {
+            Ok((self.1, self.2))
+        }
+    }
+    impl Clone for Identity {
+        fn clone(&self) -> Self {
+            Self(self.0, self.1.clone(), self.2)
         }
     }
     #[derive(Debug, PartialEq)]
@@ -113,17 +137,19 @@ mod tests {
         let config = Config::new()
             .identity::<Identity>()
             .payload::<Payload>()
-            .encrypt(|from, to, payload| {
+            .encrypt(|_from, _to, _payload| {
                 // Encrypt payload and return the bytes
                 Ok(Vec::new())
             })
-            .handler(|from, to, bytes| {
+            .handler(|_from, _to, _bytes| {
                 // Send here using bytes
                 Ok(())
             });
-        let packet = config.packet(Identity(0), Identity(1), Payload([1u8; 256]));
-        assert_eq!(packet.from, Identity(0));
-        assert_eq!(packet.to, Identity(1));
+        let id1 = Identity(0, IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 35000);
+        let id2 = Identity(1, IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 35001);
+        let packet = config.packet(&id1, &id2, Payload([1u8; 256]));
+        assert_eq!(packet.from, id1);
+        assert_eq!(packet.to, id2);
         assert_eq!(packet.payload, Payload([1u8; 256]));
         assert_eq!(packet.checksum, [0u8; 32]);
     }
