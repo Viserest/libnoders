@@ -5,15 +5,22 @@ Peer to peer packet protocol library in Rust.
 
 ## Documentation
 
-### Protocol Modifications
+### Encryption/Decryption Handlers
 
-- Encryption: You provide a function for the encryption algorithm. Premade: Tls, X3DH/Double-Rachet (Signal Protocol-like).
-- Physical Medium: You provide a function for the transfer method. Premade: TCP over the Internet.
+You can provide a function for the encryption algorithm. Tls and X3DH/Double-Rachet (Signal Protocol-like) are premade functions (encryption_tls, encryption_signal). Both premade functions will handle the initialization handshakes. It uses from and to in combination with the node's peer info for storing keys.
 
-Packet -> Encrypt -> Send -> Receive -> Decrypt -> Packet.
+Default is tls. Pass-through (unencrypted) is possible if you create an encryption handler which only converts payload into bytes.
+
+### Send/Receive Handlers
+
+You provide a function for the transfer method. Internet over TCP is a premade function (send_tcp). The identity type must implement TryInto<(IpAddr, u16)> for the internet address.
+
+Default is internet over tcp. Only-printing send/receive bytes is possible through the handler functions which only need Ok(()) on sucess.
+
+[Packet] -> Encrypt -> Send -> [On Wire] -> Receive -> Decrypt -> [Packet].
 
 ```rust
-let node = Node::new()
+let node = Node::<Identity, Payload>::new()
     // Use the premade tls encryption algorithm includes decryption.
     .encryption_tls()
     // Use the premade signal encryption algorithm includes decryption.
@@ -83,9 +90,9 @@ struct Identity {
 
 // Config of the current node.
 struct Config {
-    id: Identity::new("RcwUV", "Group1:NodeA", IdentityType::from_ip("10.1.0.1:35000")),
+    id: Identity("RcwUV", "Group1:NodeA", IdentityType("10.1.0.1:35000")),
     // Advertising at this
-    advertise: IdentityType::from_ip("0.0.0.0:35000"),
+    advertise: IdentityType("0.0.0.0:35000"),
     // Nodes to contact on start.
     join: Vec<Identity>,
     roles: Vec<String>,
@@ -97,24 +104,18 @@ struct Config {
 // List of known nodes. This only shows Group1:NodeB.
 struct Peer {
     // Node A will use this information to contact Node B.
-    id: Identity::new("47k5k", "Group1:NodeB", IdentityType::from_ip("10.1.0.2:35000")),
-    // Node B is running these things.
-    roles: Vec<String>,
+    id: Identity("47k5k", "Group1:NodeB", IdentityType("10.1.0.2:35000")),
     last_seen: u64,
 }
 
 // Node information.
 struct Node {
   config: Config,
-  // List of self roles.
-  roles: RwLock<Vec<String>>,
   peers: Mutex<HashMap<Identity, Peer>>,
   // The socket the node is listening on.
   local: Mutex<Option<SocketAddr>>,
   // Threads running this node.
   threads: Mutex<Vec<JoinHandle<()>>>,
-  // Services running.
-  services: RwLock<HashMap<String, ServiceFn>>,
 }
 ```
 
