@@ -13,11 +13,16 @@ Default is tls. Pass-through (unencrypted) is possible if you create an encrypti
 
 ### Send/Receive Handlers
 
-You provide a function for the transfer method. Internet over TCP is a premade function (send_tcp). The identity type must implement TryInto<(IpAddr, u16)> for the internet address.
+You provide a function for the transfer method. Internet over TCP is a premade function (handler_tcp).
 
-Default is internet over tcp. Only-printing send/receive bytes is possible through the handler functions which only need Ok(()) on sucess.
+Default is internet over tcp. Only-printing send/receive bytes is possible through the handler functions which only need Ok(()) on success.
 
-[Packet] -> Encrypt -> Send -> [On Wire] -> Receive -> Decrypt -> [Packet].
+Flow of a send and receive:
+```text
+Payload -> Packet<Payload> -> Encrypt() -> Send() -> On Wire -> Receive() -> Decrypt() -> Packet<Payload> -> Payload.
+```
+
+### Node
 
 ```rust
 let node = Node::<Identity, Payload>::new()
@@ -25,36 +30,29 @@ let node = Node::<Identity, Payload>::new()
     .encryption_tls()
     // Use the premade signal encryption algorithm includes decryption.
     .encryption_signal()
-    // Use your own encryption algorithm.
-    .encrypt(|from, to, payload| {
-        // Encrypt payload as a vector of bytes.
+    // Use your own encryption/decryption algorithm.
+    .encryption(|| {
+        // Encrypt payload using from and to.
         // With large payloads there will be chunking. I think the algorithm would encrypt each chunk separately just fine.
-        Ok(Vec::<u8>::new())
-    })
-    .decrypt(|from, to, bytes| {
-        let payload: Payload;
-        Ok(payload)
-    })
-    // Use the premade tcp send handler. Identity needs to be able to convert into an ip address and port.
-    .send_tcp()
-    // Use your own send handler.
-    .send(|from, to, bytes| {
-        // Transfer using from and to.
-        // Different physical mediums all transfer in this function. Just return if it was successfully transfer.
+        Ok(())
+    }, || {
+        // Decrypt payload using from and to.
         Ok(())
     })
-    // Use the premade tcp receive handler. Identity needs to be able to be built by an ip address and port.
-    .receive_tcp()
-    // Use your own receive handler.
-    .receive(|bytes: Vec<u8>| {
-        let from: Identity;
-        let to: Identity;
-        let new_bytes: Vec<u8>;
-        Ok((from, to, new_bytes))
+    // Use the premade tcp send handler. Identity must implement Into<(IpAddr, u16)>
+    .handler_tcp()
+    // Use your own send/receive handler.
+    .handler(|| {
+        // Send packet using from and to.
+        // Different physical mediums all transfer in this function. Just return if it was successfully transfer.
+        Ok(())
+    }, || {
+        // Receive packet using from and to.
+        Ok(())
     });
 ```
 
-### Node
+Nodes keep track of a table like this if the Identity struct includes: Nickname, identity id, public ip, and private ip:
 
 | Group   | Node Nickname | Identity | Public IP     | Private IP     |
 | ------- | ------------- | -------- | ------------- | -------------- |
@@ -69,59 +67,48 @@ let node = Node::<Identity, Payload>::new()
 |         | NodeB         | fPLUc    |               | 10.1.0.2:35000 |
 |         | NodeC         | usI7r    |               | 10.1.0.3:35000 |
 
-Node A snapshot:
+#### Using node
+
 ```rust
-enum IdentityType {
-    // Ip address and port
-    Internet(u32, u16),
-    // Frequency and bandwidth
-    Radio(u64, u64),
-    // Theta, azimuth
-    Mirror(f64, f64),
-}
+// Create node with Identity 200.
+let node = Node::<Identity, Payload>::new(Identity(200))
+    .(...)
+    .(...);
+// Start a tokio task (if tokio feature is enabled) or a new thread to listen for incoming requests.
+node.start();
+// Send "ok" to Identity 230.
+if node
+    .send(Identity(230), Payload("ok"))
+    .and_then(|res| {
+        println!("From: {}, Payload: {}", res.from, res.payload);
+    })
+    .is_ok() {
+        println!("Error while sending.");
+    }
+```
 
-struct Identity {
-    id: String::from("RcwUV"),
-    name: String::from("Group1:NodeA"),
-    // Listening at this
-    // For private use "[PRIVATE SUBNET]:[PORT]". For public use "0.0.0.0:[PORT]"
-    listener: IdentityType, // "0.0.0.0:35000"
-}
+### Packets
 
-// Config of the current node.
-struct Config {
-    id: Identity("RcwUV", "Group1:NodeA", IdentityType("10.1.0.1:35000")),
-    // Advertising at this
-    advertise: IdentityType("0.0.0.0:35000"),
-    // Nodes to contact on start.
-    join: Vec<Identity>,
-    roles: Vec<String>,
-    max_peers: usize,
-    gossip_interval: Duration,
-    peer_timeout: Duration,
-}
+Packets wrap Payload for transmission. They handle from, to, max_hops, checksums, etc.
 
-// List of known nodes. This only shows Group1:NodeB.
-struct Peer {
-    // Node A will use this information to contact Node B.
-    id: Identity("47k5k", "Group1:NodeB", IdentityType("10.1.0.2:35000")),
-    last_seen: u64,
-}
+You can handle your own versioning using payload versions inside of a main payload enum.
 
-// Node information.
-struct Node {
-  config: Config,
-  peers: Mutex<HashMap<Identity, Peer>>,
-  // The socket the node is listening on.
-  local: Mutex<Option<SocketAddr>>,
-  // Threads running this node.
-  threads: Mutex<Vec<JoinHandle<()>>>,
+Example:
+```rust
+struct PayloadV1 {}
+struct PayloadV2 {}
+struct PayloadV3 {}
+
+enum Payload {
+    V1(PayloadV1),
+    V2(PayloadV2),
+    V3(PayloadV3),
 }
 ```
 
 ## Project Tree
 
-```
+```text
 crates/
   node/
                 Node config; Peer information.
@@ -146,7 +133,7 @@ examples/
 
 ## Revision History
 
-```
+```text
 0.1.0 (2026/11/00)  .
 ```
 

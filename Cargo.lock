@@ -3,42 +3,5 @@
 version = 4
 
 [[package]]
-name = "cluster"
+name = "libnoders"
 version = "0.1.0"
-dependencies = [
- "node",
-]
-
-[[package]]
-name = "crypto"
-version = "0.1.0"
-
-[[package]]
-name = "mesh-net"
-version = "0.1.0"
-dependencies = [
- "node",
-]
-
-[[package]]
-name = "node"
-version = "0.1.0"
-
-[[package]]
-name = "packets"
-version = "0.1.0"
-
-[[package]]
-name = "proc_macros"
-version = "0.1.0"
-
-[[package]]
-name = "protocol"
-version = "0.1.0"
-
-[[package]]
-name = "webrtc"
-version = "0.1.0"
-dependencies = [
- "node",
-]
