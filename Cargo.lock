@@ -3,5 +3,33 @@
 version = 4
 
 [[package]]
+name = "cluster"
+version = "0.1.0"
+dependencies = [
+ "libnoders",
+]
+
+[[package]]
 name = "libnoders"
 version = "0.1.0"
+
+[[package]]
+name = "mesh-net"
+version = "0.1.0"
+dependencies = [
+ "libnoders",
+]
+
+[[package]]
+name = "signal-less"
+version = "0.1.0"
+dependencies = [
+ "libnoders",
+]
+
+[[package]]
+name = "webrtc"
+version = "0.1.0"
+dependencies = [
+ "libnoders",
+]
